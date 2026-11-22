@@ -1,7 +1,7 @@
 /* 공통: 서버 호출, 화면 도구, 범위 표시 */
 (function () {
   var CFG = window.QUIZ_CONFIG || {};
-  var APP_VERSION = '1.8.0';
+  var APP_VERSION = '2.0.0';
   window.APP_VERSION = APP_VERSION;
 
   // 응답이 오지 않는 요청을 끝없이 기다리지 않는다(접속이 몰릴 때 한두 건이 멈추는 경우가 있음) → 시간이 지나면 timeout으로 돌려주고 호출한 쪽이 다시 보낸다
@@ -142,10 +142,34 @@
     return pages;
   }
 
+  // 교수자 입장: 구글 로그인(교수 전용 배포 주소) 창을 열고, 확인되면 한 번 쓰는 입장 번호를 교수 로그인으로 바꿔 교수 화면으로 간다
+  var SITE_ORIGIN = 'https://86loading-droid.github.io';
+  function adminCodeLogin(code) {
+    return api('adminCode', { code: code }).then(function (r) {
+      if (r.ok) { try { sessionStorage.setItem('quiz_adm', r.adminToken); } catch (e) { } }
+      return r;
+    });
+  }
+  function adminEnter() {
+    var url = (window.QUIZ_CONFIG || {}).adminLogin;
+    if (!url) { location.href = 'admin.html'; return; }   // 체험판·설정 전: 교수 화면(예비 비밀번호)
+    var w = window.open(url + (url.indexOf('?') < 0 ? '?' : '&') + 'login=1', 'quiz_admin_login', 'width=480,height=640');
+    if (!w) { location.href = url + (url.indexOf('?') < 0 ? '?' : '&') + 'login=1'; return; }
+    function onMsg(e) {
+      if (!e.data || e.data.type !== 'quiz-admin-code' || !/\.googleusercontent\.com$|^https:\/\/script\.google\.com$/.test(e.origin)) return;
+      window.removeEventListener('message', onMsg);
+      try { w.close(); } catch (x) { }
+      toast('교수 계정을 확인했습니다. 교수 화면을 엽니다.');
+      adminCodeLogin(String(e.data.code || '')).then(function (r) { if (r.ok) location.href = 'admin.html'; else toast(r.message, 4000); });
+    }
+    window.addEventListener('message', onMsg);
+  }
+  void SITE_ORIGIN;
+
   window.Q = {
     api: api, beacon: beacon, $: $, $$: $$, esc: esc, h: h, toast: toast, modal: modal, confirmBox: confirmBox,
     sizeButtons: sizeButtons, fmtDate: fmtDate, fmtTime: fmtTime, TYPE_LABEL: TYPE_LABEL, KIND_LABEL: KIND_LABEL,
     OUT: OUT, node: node, gradeOf: gradeOf, impText: impText, gradeChip: gradeChip, chapterOf: chapterOf, pathOf: pathOf, nodeText: nodeText, rangeIds: rangeIds, rangeLabel: rangeLabel, rangePages: rangePages,
-    sget: sget, sset: sset, isDemo: function () { return !!window.DEMO_BACKEND; }
+    sget: sget, sset: sset, adminEnter: adminEnter, adminCodeLogin: adminCodeLogin, isDemo: function () { return !!window.DEMO_BACKEND; }
   };
 })();

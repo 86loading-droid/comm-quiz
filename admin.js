@@ -28,12 +28,20 @@
   function showLogin(msg) {
     app.innerHTML = '';
     var pw = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': '교수 비밀번호' });
+    var hasG = !!(window.QUIZ_CONFIG || {}).adminLogin;   // 구글 로그인 주소가 설정되기 전에는 비밀번호로 들어간다
+    var pwBox = h('div', { style: (hasG ? 'display:none;' : '') + 'margin-top:14px' }, [
+      h('label', { class: 'field' }, [h('span', { text: '예비 비밀번호' }), pw]),
+      h('button', { class: 'btn ghost block', type: 'submit', text: '비밀번호로 들어가기' }),
+      h('p', { class: 'tiny muted', style: 'margin-top:8px', text: '구글 로그인이 안 될 때만 씁니다. 기록 서버(Apps Script) 스크립트 속성 ADMIN_PW의 값입니다.' })
+    ]);
     var f = h('form', { class: 'card', style: 'max-width:460px;margin:40px auto' }, [
-      h('p', { class: 'kicker', text: '교수 로그인' }), h('h1', { text: '비밀번호를 입력하세요' }),
+      h('p', { class: 'kicker', text: '교수자 입장' }), h('h1', { text: hasG ? '구글 계정으로 로그인' : '비밀번호를 입력하세요' }),
       msg ? h('div', { class: 'note bad', text: msg }) : null,
-      h('label', { class: 'field' }, [h('span', { text: '비밀번호' }), pw]),
-      h('button', { class: 'btn accent block', type: 'submit', text: '들어가기' }),
-      h('p', { class: 'tiny muted', style: 'margin-top:12px', text: '비밀번호는 기록 서버(Apps Script)의 스크립트 속성 ADMIN_PW에 교수님이 직접 넣은 값입니다.' })
+      hasG ? h('button', { class: 'btn accent block', type: 'button', id: 'google-login', text: '구글 계정으로 교수자 입장', onclick: function () { Q.adminEnter(); } }) : null,
+      hasG ? h('p', { class: 'tiny muted', style: 'margin-top:10px', text: '교수님 구글 계정만 들어갈 수 있습니다. 새 창에서 계정을 확인한 뒤 이 화면으로 돌아옵니다.' }) : null,
+      hasG ? h('button', { class: 'btn ghost sm', type: 'button', style: 'margin-top:8px', text: '예비 비밀번호로 들어가기', onclick: function () { pwBox.style.display = ''; pw.focus(); } }) : null,
+      pwBox,
+      h('p', { class: 'tiny', style: 'margin-top:14px' }, [h('a', { href: './', text: '← 학생 화면으로' })])
     ]);
     f.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -42,7 +50,7 @@
         TOK = r.adminToken; ssSet('quiz_adm', TOK); boot();
       });
     });
-    app.appendChild(f); setTimeout(function () { pw.focus(); }, 50);
+    app.appendChild(f); if (!hasG) setTimeout(function () { pw.focus(); }, 50);
   }
 
   /* ---------- 틀 ---------- */
@@ -885,6 +893,13 @@
     }).catch(function () { });
   }
 
-  TOK = ssGet('quiz_adm') || null;
-  if (TOK) boot(); else showLogin();
+  // 구글 로그인 창에서 「교수 화면 열기」로 온 경우: 주소의 한 번 쓰는 입장 번호를 바로 지우고 교수 로그인으로 바꾼다
+  var lc = (location.hash.match(/[#&]lc=([a-z0-9]+)/) || [])[1];
+  if (lc) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+    Q.adminCodeLogin(lc).then(function (r) { if (r.ok) { TOK = r.adminToken; boot(); } else showLogin(r.message); });
+  } else {
+    TOK = ssGet('quiz_adm') || null;
+    if (TOK) boot(); else showLogin();
+  }
 })();

@@ -140,3 +140,6 @@ tr:last-child td{border-bottom:0}
 .stat b{display:block;font-size:1.5rem;font-family:"Gowun Batang",serif}
 .stat span{font-size:.8rem;color:var(--muted)}
 @media print{.topbar,.tabs,.btn{display:none!important}body{background:#fff}}
+
+.admin-foot{text-align:center;padding:28px 0 0}
+.admin-foot .btn{opacity:.85}

@@ -9,7 +9,16 @@
 
   function ssGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
   function ssSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } }
-  function clear() { app.innerHTML = ''; window.scrollTo(0, 0); }
+  function clear() { app.innerHTML = ''; window.scrollTo(0, 0); adminFoot(false); }
+  // 학생 화면 맨 아래 「교수자 입장」(입장·시험 목록 화면에만. 시험 중에는 숨김)
+  var foot = null;
+  function adminFoot(show) {
+    if (!foot) {
+      foot = h('div', { class: 'admin-foot' }, [h('button', { class: 'btn ghost sm', type: 'button', id: 'admin-enter', text: '교수자 입장', onclick: function () { Q.adminEnter(); } })]);
+      var v = document.getElementById('ver'); v.parentNode.insertBefore(foot, v);
+    }
+    foot.style.display = show ? '' : 'none';
+  }
   function deviceInfo() {
     var ua = navigator.userAgent, t = /iPad|Tablet|SM-T|Tab/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? '태블릿' : /Mobi|Android|iPhone/i.test(ua) ? '휴대폰' : '노트북·PC';
     return t + ' ' + window.screen.width + 'x' + window.screen.height;
@@ -51,7 +60,7 @@
       }
       enterNow();
     });
-    app.appendChild(form);
+    app.appendChild(form); adminFoot(true);
     setTimeout(function () { (saved.no ? nm : no).focus(); }, 50);
   }
 
@@ -66,7 +75,7 @@
     ]);
     var list = h('div', { class: 'card', id: 'open-list' }, [h('p', { class: 'muted' }, [h('span', { class: 'spinner' }), ' 열린 시험을 찾는 중…'])]);
     var hist = h('div', { class: 'card', id: 'hist' }, [h('h2', { text: '내 점수' }), h('p', { class: 'muted small', text: '불러오는 중…' })]);
-    app.appendChild(head); app.appendChild(list); app.appendChild(hist);
+    app.appendChild(head); app.appendChild(list); app.appendChild(hist); adminFoot(true);
     Q.api('listOpen').then(function (r) {
       // 서버가 새 판인데 이 화면이 예전 판(며칠 전 열어 둔 탭 등)이면 한 번 새로 불러온다
       if (r.ok && r.appVersion && r.appVersion !== window.APP_VERSION && ssGet('quiz_reload') !== r.appVersion) { ssSet('quiz_reload', r.appVersion); location.reload(); return; }

@@ -1,1 +1,1 @@
-window.QUIZ_CONFIG={api:"https://script.google.com/macros/s/AKfycby0EVPmiKZ_bXD9EcEPb0rkZFYdvZU6-bIOHQesENRDs9fQuySuaR70u3AfzPpzu4jK/exec"};
+window.QUIZ_CONFIG={api:"https://script.google.com/macros/s/AKfycby0EVPmiKZ_bXD9EcEPb0rkZFYdvZU6-bIOHQesENRDs9fQuySuaR70u3AfzPpzu4jK/exec",adminLogin:"https://script.google.com/macros/s/AKfycbzaq3WLIggbFiKlb1u_LKNtwAI6hAQ1p3DxvGuLfgSNz3T54kh7NKpVXhfnm5onhwyd/exec"};

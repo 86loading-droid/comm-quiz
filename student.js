@@ -93,7 +93,7 @@
             cnt.mc ? h('span', { class: 'chip', text: '객관식 ' + cnt.mc }) : null,
             cnt.short ? h('span', { class: 'chip', text: '단답형 ' + cnt.short }) : null,
             cnt.essay ? h('span', { class: 'chip', text: '서술형 ' + cnt.essay }) : null,
-            h('span', { class: 'chip', text: s.timeLimit ? '제한 ' + s.timeLimit + '분' : '시간 제한 없음' })
+            h('span', { class: 'chip', text: s.timeLimit ? (s.endsAt ? '마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ' (연 때부터 ' + s.timeLimit + '분)' : '제한 ' + s.timeLimit + '분') : '시간 제한 없음' })
           ]),
           h('button', { class: 'btn accent', text: '이 시험 보기', onclick: function () { showRules(s); } })
         ]));
@@ -165,7 +165,7 @@
       h('ul', { class: 'small' }, [
         h('li', { text: '시작 전에 휴대폰은 방해 금지 모드로 바꾸고, 알림 창을 내리지 마세요.' }),
         h('li', { text: '답은 적는 대로 서버에 저장됩니다. 마지막에 「제출」을 눌러야 끝납니다.' }),
-        s.timeLimit ? h('li', { text: '제한 시간 ' + s.timeLimit + '분이 지나면 적은 답까지 자동 제출됩니다.' }) : null,
+        s.timeLimit ? h('li', { text: '시험 시간은 교수님이 시험을 연 때부터 ' + s.timeLimit + '분입니다' + (s.endsAt ? '(마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ')' : '') + '. 늦게 들어와도 마감 시각은 같으므로 남은 시간만 풀 수 있고, 마감이 되면 적은 답까지 자동 제출됩니다.' }) : null,
         h('li', { text: '답 칸에는 붙여넣기가 되지 않습니다. 직접 입력하세요.' }),
         h('li', { text: '문제마다 「문제 듣기」를 누르면 소리로 읽어 줍니다(이어폰 사용).' })
       ]),

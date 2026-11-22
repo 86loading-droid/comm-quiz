@@ -191,7 +191,7 @@
         h('label', { class: 'row' }, [exUsed, h('span', { text: '이전 회기에 낸 문항은 빼기' })]),
         h('label', { class: 'row' }, [shuffle, h('span', { text: '학생마다 문항·보기 순서 섞기' })]),
         h('label', { class: 'row' }, [prefer, h('span', { text: '임용 중요도 높은 단원 먼저 뽑기' })]),
-        h('label', { class: 'field' }, [h('span', { text: '제한 시간(분, 0은 제한 없음)' }), tl]),
+        h('label', { class: 'field' }, [h('span', { text: '시험 시간(분, 0은 제한 없음) — 시험을 연 때부터 셉니다. 늦게 들어온 학생은 남은 시간만 풉니다.' }), tl]),
         h('label', { class: 'field' }, [h('span', { text: '결과 공개' }), showRes])
       ]),
       genBtn
@@ -322,7 +322,7 @@
           h('label', { class: 'field' }, [h('span', { text: '한 회기 최대 문항(1~30, 넘으면 정답률 낮은 것부터)' }), lim])])
       ]),
       h('div', { class: 'grid2', style: 'margin-top:8px' }, [
-        h('label', { class: 'field' }, [h('span', { text: '제한 시간(분, 0은 제한 없음)' }), tl]),
+        h('label', { class: 'field' }, [h('span', { text: '시험 시간(분, 0은 제한 없음) — 시험을 연 때부터 셉니다. 늦게 들어온 학생은 남은 시간만 풉니다.' }), tl]),
         h('label', { class: 'field' }, [h('span', { text: '결과 공개' }), showRes]),
         h('label', { class: 'row' }, [shuf, h('span', { text: '학생마다 문항·보기 순서 섞기' })])
       ]),
@@ -465,7 +465,7 @@
           tb.appendChild(h('tr', {}, [
             h('td', {}, [h('b', { text: s.title }), h('div', { class: 'tiny muted', text: s.rangeLabel })]),
             h('td', {}, [stChip]),
-            h('td', { text: s.n + '문항' + (s.timeLimit ? ' · ' + s.timeLimit + '분' : '') }),
+            h('td', { text: s.n + '문항' + (s.timeLimit ? ' · ' + s.timeLimit + '분' + (s.status === 'open' && s.endsAt ? ' (마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ')' : '') : '') }),
             h('td', { html: '제출 ' + s.nDone + ' · 응시 중 ' + s.nInProgress + (s.nTerminated ? ' · <span class="chip bad">이탈 종료 ' + s.nTerminated + '</span>' : '') + (s.nPending ? ' · <span class="chip warn">서술형 채점 ' + s.nPending + '</span>' : '') }),
             h('td', { text: s.avg == null ? '-' : String(s.avg) }),
             h('td', {}, [h('button', { class: 'btn sm', text: '열어 보기', onclick: function () { openSid = s.id; loadDetail(); } })])

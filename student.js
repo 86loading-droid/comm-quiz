@@ -76,7 +76,15 @@
     var list = h('div', { class: 'card', id: 'open-list' }, [h('p', { class: 'muted' }, [h('span', { class: 'spinner' }), ' 열린 시험을 찾는 중…'])]);
     var hist = h('div', { class: 'card', id: 'hist' }, [h('h2', { text: '내 점수' }), h('p', { class: 'muted small', text: '불러오는 중…' })]);
     app.appendChild(head); app.appendChild(list); app.appendChild(hist); adminFoot(true);
-    Q.api('listOpen').then(function (r) {
+    Promise.all([Q.api('listOpen'), Q.api('myRetakes', { studentNo: me.no, name: me.name }).catch(function () { return { ok: false }; })]).then(function (rr) {
+      var r = rr[0], rt = rr[1];
+      // 교수님이 재응시를 허용하며 따로 정한 마감이 있으면 그 시각을 쓰고, 마감한 회기라도 목록에 넣는다
+      if (r.ok && rt && rt.ok && rt.sessions && rt.sessions.length) {
+        rt.sessions.forEach(function (x) {
+          var i = -1; r.sessions.forEach(function (y, k) { if (y.id === x.id) i = k; });
+          if (i >= 0) r.sessions[i] = x; else r.sessions.unshift(x);
+        });
+      }
       // 서버가 새 판인데 이 화면이 예전 판(며칠 전 열어 둔 탭 등)이면 한 번 새로 불러온다
       if (r.ok && r.appVersion && r.appVersion !== window.APP_VERSION && ssGet('quiz_reload') !== r.appVersion) { ssSet('quiz_reload', r.appVersion); location.reload(); return; }
       list.innerHTML = '';
@@ -93,7 +101,7 @@
             cnt.mc ? h('span', { class: 'chip', text: '객관식 ' + cnt.mc }) : null,
             cnt.short ? h('span', { class: 'chip', text: '단답형 ' + cnt.short }) : null,
             cnt.essay ? h('span', { class: 'chip', text: '서술형 ' + cnt.essay }) : null,
-            h('span', { class: 'chip', text: s.timeLimit ? (s.endsAt ? '마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ' (연 때부터 ' + s.timeLimit + '분)' : '제한 ' + s.timeLimit + '분') : '시간 제한 없음' })
+            s.retakeFor ? h('span', { class: 'chip warn', text: '재응시 마감 ' + (new Date(s.endsAt).getMonth() + 1) + '/' + new Date(s.endsAt).getDate() + ' ' + Q.fmtTime(s.endsAt).slice(0, 5) }) : h('span', { class: 'chip', text: s.timeLimit ? (s.endsAt ? '마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ' (연 때부터 ' + s.timeLimit + '분)' : '제한 ' + s.timeLimit + '분') : '시간 제한 없음' })
           ]),
           h('button', { class: 'btn accent', text: '이 시험 보기', onclick: function () { showRules(s); } })
         ]));
@@ -165,7 +173,7 @@
       h('ul', { class: 'small' }, [
         h('li', { text: '시작 전에 휴대폰은 방해 금지 모드로 바꾸고, 알림 창을 내리지 마세요.' }),
         h('li', { text: '답은 적는 대로 서버에 저장됩니다. 마지막에 「제출」을 눌러야 끝납니다.' }),
-        s.timeLimit ? h('li', { text: '시험 시간은 교수님이 시험을 연 때부터 ' + s.timeLimit + '분입니다' + (s.endsAt ? '(마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ')' : '') + '. 늦게 들어와도 마감 시각은 같으므로 남은 시간만 풀 수 있고, 마감이 되면 적은 답까지 자동 제출됩니다.' }) : null,
+        s.retakeFor ? h('li', { text: '재응시 마감 시각은 ' + (new Date(s.endsAt).getMonth() + 1) + '월 ' + new Date(s.endsAt).getDate() + '일 ' + Q.fmtTime(s.endsAt).slice(0, 5) + '입니다. 이 시각이 지나면 적은 답까지 자동 제출되고, 마감 뒤에는 들어올 수 없습니다.' }) : s.timeLimit ? h('li', { text: '시험 시간은 교수님이 시험을 연 때부터 ' + s.timeLimit + '분입니다' + (s.endsAt ? '(마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ')' : '') + '. 늦게 들어와도 마감 시각은 같으므로 남은 시간만 풀 수 있고, 마감이 되면 적은 답까지 자동 제출됩니다.' }) : null,
         h('li', { text: '답 칸에는 붙여넣기가 되지 않습니다. 직접 입력하세요.' }),
         h('li', { text: '문제마다 「문제 듣기」를 누르면 소리로 읽어 줍니다(이어폰 사용).' })
       ]),

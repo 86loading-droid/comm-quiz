@@ -487,7 +487,10 @@
     box.innerHTML = '';
     var card = h('div', { class: 'card' });
     card.appendChild(h('div', { class: 'row between' }, [
-      h('div', {}, [h('p', { class: 'kicker', text: s.status === 'open' ? '응시 중 · 15초마다 새로 고침' : s.status === 'draft' ? '임시 저장' : '마감' }), h('h2', { text: s.title }), h('p', { class: 'small muted', text: s.rangeLabel })]),
+      h('div', {}, [h('p', { class: 'kicker', text: s.status === 'open' ? '응시 중 · 15초마다 새로 고침' : s.status === 'draft' ? '임시 저장' : '마감' }), h('h2', { text: s.title }), h('p', { class: 'small muted', text: s.rangeLabel }), (function () {
+        var ru = s.retakeUntil || {}, ks = Object.keys(ru).filter(function (k) { return ru[k] > Date.now() - 3600000; });
+        return ks.length ? h('p', { class: 'small', text: '재응시 허용: ' + ks.map(function (k) { var d = new Date(ru[k]); return k + ' 마감 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + Q.fmtTime(ru[k]).slice(0, 5) + (ru[k] < Date.now() ? '(지남)' : ''); }).join(', ') }) : null;
+      })()]),
       h('div', { class: 'row' }, [
         s.status !== 'open' ? h('button', { class: 'btn accent sm', text: '응시 열기', onclick: function () { upd({ status: 'open' }); } }) : h('button', { class: 'btn sm', text: '응시 마감', onclick: function () { Q.confirmBox('응시를 마감할까요?', '<p>응시 중인 학생은 더 이상 들어올 수 없고, 이미 연 학생은 제출만 할 수 있습니다.</p>', '마감').then(function (ok) { if (ok) upd({ status: 'closed' }); }); } }),
         h('button', { class: 'btn ghost sm', text: s.released ? '결과 비공개로' : '결과 공개', onclick: function () { upd({ released: !s.released }); } }),
@@ -565,6 +568,28 @@
     sheetHost.appendChild(card);
     card.scrollIntoView({ behavior: 'smooth' });
   }
+  // 재응시 허용: 기록을 지우고 이 학생만의 마감 시각을 따로 정한다(마감 뒤에는 들어올 수 없음)
+  function retakeBox(s, a, reload) {
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    function hm(t) { var d = new Date(t); return p2(d.getMonth() + 1) + '/' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+    function loc(t) { var d = new Date(t); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+    var def = loc(Date.now() + Math.max(5, s.timeLimit || 15) * 60000);
+    Q.modal({ title: '재응시 허용', html: '<p>' + Q.esc(a.name) + ' 학생의 이 회기 답안·점수·이탈 기록이 지워지고 처음부터 다시 볼 수 있습니다.</p>' +
+      '<label class="field"><span>이 학생의 재응시 마감 날짜·시각</span><input type="datetime-local" id="rt-until" value="' + def + '" style="max-width:240px"></label>' +
+      '<p class="tiny muted">마감 시각이 지나면 적은 답까지 자동 제출되고, 그 뒤에는 들어올 수 없습니다. 마감한 회기라도 이 학생 화면에는 마감 시각까지 보입니다. 기본값은 지금부터 시험 시간만큼입니다.</p>' +
+      '<p class="tiny" id="rt-msg" style="color:var(--bad)"></p>',
+      buttons: [{ label: '취소' }, { label: '지우고 재응시 허용', primary: true, onClick: function () {
+        var v = (document.getElementById('rt-until') || {}).value || '', m = v.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/), msg = document.getElementById('rt-msg');
+        if (!m) { msg.textContent = '마감 날짜와 시각을 넣어 주세요.'; return false; }
+        var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), 0, 0);
+        if (d.getTime() <= Date.now() + 60000) { msg.textContent = '마감 시각은 지금보다 뒤여야 합니다.'; return false; }
+        if (d.getTime() > Date.now() + 7 * 86400000) { msg.textContent = '마감 시각은 7일 안으로 정해 주세요.'; return false; }
+        call('resetAttempt', { sid: s.id, studentNo: a.no, until: d.getTime() }).then(function (r) {
+          if (!r.ok) { Q.toast(r.message, 4000); return; }
+          Q.toast(a.name + ' 재응시 허용 · 마감 ' + hm(d.getTime())); sheetHost.innerHTML = ''; reload();
+        });
+      } }] });
+  }
   function sheet(s, a, reload) {
     sheetHost.innerHTML = '';
     var card = h('div', { class: 'card editing' });
@@ -573,7 +598,7 @@
       h('div', { class: 'row' }, [
         a.violations.length ? h('button', { class: 'btn ghost sm', text: '이탈 1회 취소', onclick: function () { Q.confirmBox('이탈 기록 1회를 취소할까요?', '<p>가장 최근 기록을 취소합니다. 이탈로 종료된 학생이면 응시 중 상태로 돌아가 이어서 풀 수 있습니다.</p>', '취소 처리').then(function (ok) { if (ok) call('forgive', { sid: s.id, studentNo: a.no }).then(function () { sheetHost.innerHTML = ''; reload(); }); }); } }) : null,
         a.status === 'in_progress' ? h('button', { class: 'btn sm', text: a.queued ? '접수된 제출 채점' : '제출 처리(저장된 답으로)', onclick: function () { call('finalizeSession', { id: s.id, studentNo: a.no }).then(function (x) { if (!x.ok) { Q.toast(x.message); return; } Q.toast(a.name + ' 제출 처리 · ' + (x.finalized[0] ? x.finalized[0].score + '점' : '')); sheetHost.innerHTML = ''; reload(); }).catch(function () { }); } }) : null,
-        h('button', { class: 'btn danger sm', text: '재응시 허용(기록 지움)', onclick: function () { Q.confirmBox('응시 기록을 지울까요?', '<p>' + Q.esc(a.name) + ' 학생의 이 회기 답안·점수·이탈 기록이 지워지고 처음부터 다시 볼 수 있습니다.</p>', '지우기').then(function (ok) { if (ok) call('resetAttempt', { sid: s.id, studentNo: a.no }).then(function () { sheetHost.innerHTML = ''; reload(); }); }); } }),
+        h('button', { class: 'btn danger sm', text: '재응시 허용(기록 지움)', onclick: function () { retakeBox(s, a, reload); } }),
         h('button', { class: 'btn ghost sm', text: '닫기', onclick: function () { sheetHost.innerHTML = ''; } })
       ])
     ]));

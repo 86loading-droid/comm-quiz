@@ -1,7 +1,7 @@
 /* 공통: 서버 호출, 화면 도구, 범위 표시 */
 (function () {
   var CFG = window.QUIZ_CONFIG || {};
-  var APP_VERSION = '2.3.2';
+  var APP_VERSION = '2.3.3';
   window.APP_SERVER = '2.3.0';   // 서버(Apps Script) 판. 화면만 고친 판은 서버 판과 달라도 새로고침하지 않는다
   window.APP_VERSION = APP_VERSION;
 
@@ -181,16 +181,31 @@
   function adminEnter() {
     var url = (window.QUIZ_CONFIG || {}).adminLogin;
     if (!url) { location.href = 'admin.html'; return; }   // 체험판·설정 전: 교수 화면(예비 비밀번호)
-    var w = window.open(url + (url.indexOf('?') < 0 ? '?' : '&') + 'login=1', 'quiz_admin_login', 'width=480,height=640');
-    if (!w) { location.href = url + (url.indexOf('?') < 0 ? '?' : '&') + 'login=1'; return; }
+    var loginUrl = url + (url.indexOf('?') < 0 ? '?' : '&') + 'login=1';
+    // 2.3.3: 구글에 여러 계정이 로그인돼 있으면 구글이 기본 계정으로 열어 「파일을 열 수 없습니다」가 나온다 → 계정 고르기 단계를 거쳐 연다
+    var chooser = 'https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(loginUrl);
+    var w = window.open(loginUrl, 'quiz_admin_login', 'width=480,height=640');
+    if (!w) { location.href = chooser; return; }
+    var helpBox = null, done = false;
     function onMsg(e) {
       if (!e.data || e.data.type !== 'quiz-admin-code' || !/\.googleusercontent\.com$|^https:\/\/script\.google\.com$/.test(e.origin)) return;
+      if (done) return; done = true;
       window.removeEventListener('message', onMsg);
       try { w.close(); } catch (x) { }
-      toast('교수 계정을 확인했습니다. 교수 화면을 엽니다.');
-      adminCodeLogin(String(e.data.code || '')).then(function (r) { if (r.ok) location.href = 'admin.html'; else toast(r.message, 4000); });
+      if (helpBox && helpBox.parentNode) helpBox.parentNode.removeChild(helpBox);
+      toast('교수 계정을 확인했습니다. 교수 화면을 엽니다.', 6000);
+      adminCodeLogin(String(e.data.code || '')).then(function (r) { if (r.ok) location.href = 'admin.html'; else toast(r.message, 5000); });
     }
     window.addEventListener('message', onMsg);
+    helpBox = modal({
+      title: '구글 계정 확인 중',
+      html: '<p>새로 열린 창에서 교수님 구글 계정을 확인합니다. 잠시 뒤 교수 화면이 저절로 열립니다.</p>' +
+        '<p class="muted" style="margin-top:8px">창에 「현재 파일을 열 수 없습니다」나 「권한 필요」가 보이면, 다른 구글 계정(학교 계정 등)으로 열린 것입니다. 아래 「계정 고르기」를 눌러 퀴즈를 만든 계정을 고르세요. 창이 아예 안 뜨면 「비밀번호로 들어가기」를 쓰세요.</p>',
+      buttons: [
+        { label: '비밀번호로 들어가기', onClick: function () { done = true; try { w.close(); } catch (x) { } location.href = 'admin.html'; } },
+        { label: '계정 고르기', primary: true, onClick: function () { try { w.location.href = chooser; w.focus(); } catch (x) { w = window.open(chooser, 'quiz_admin_login', 'width=480,height=640'); } return false; } }
+      ]
+    });
   }
   void SITE_ORIGIN;
 

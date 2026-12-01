@@ -1,18 +1,18 @@
 /* 공통: 서버 호출, 화면 도구, 범위 표시 */
 (function () {
   var CFG = window.QUIZ_CONFIG || {};
-  var APP_VERSION = '2.3.0';
+  var APP_VERSION = '2.3.1';
+  window.APP_SERVER = '2.3.0';   // 서버(Apps Script) 판. 화면만 고친 판은 서버 판과 달라도 새로고침하지 않는다
   window.APP_VERSION = APP_VERSION;
 
   // 응답이 오지 않는 요청을 끝없이 기다리지 않는다(접속이 몰릴 때 한두 건이 멈추는 경우가 있음) → 시간이 지나면 timeout으로 돌려주고 호출한 쪽이 다시 보낸다
   var API_TIMEOUT = { save: 20000, enter: 30000, submit: 40000, violation: 25000, settle: 30000 };
-  function api(action, payload, ms) {
-    var body = Object.assign({ action: action }, payload || {});
-    if (window.DEMO_BACKEND) {
-      return new Promise(function (res) { setTimeout(function () { res(window.DEMO_BACKEND.handle(JSON.parse(JSON.stringify(body)))); }, 120); });
-    }
-    if (!CFG.api) return Promise.resolve({ ok: false, code: 'no_api', message: '서버 주소가 설정되지 않았습니다.' });
-    var ctl = window.AbortController ? new AbortController() : null, wait = ms || API_TIMEOUT[action] || 45000;
+  // 2.3.1: 구글 서버가 요청 일부(약 3~4건 중 1건)를 응답 없이 붙잡는 일이 있어, 읽기·로그인 요청은
+  // 응답이 늦으면 같은 요청을 한 번 더(최대 3겹) 보내고 먼저 온 답을 쓴다. 기록을 바꾸는 요청(입장·저장·제출·이탈)은 기존 방식 그대로.
+  var HEDGE = { ping: 1, listOpen: 1, myRetakes: 1, myHistory: 1, myResult: 1, bankStats: 1, listSessions: 1, sessionDetail: 1, gradebook: 1, getRoster: 1, dupCandidates: 1, bankList: 1, adminLogin: 1, adminCode: 1 };
+  var HEDGE_AFTER = [6000, 14000];
+  function post1(body, wait) {
+    var ctl = window.AbortController ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, wait) : null;
     return fetch(CFG.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.json(); })
@@ -22,6 +22,33 @@
         if (e && e.name === 'AbortError') return { ok: false, code: 'timeout', message: '서버 응답이 늦어 다시 보냅니다.' };
         return { ok: false, code: 'network', message: '인터넷 연결을 확인해 주세요. 잠시 뒤 다시 시도합니다.' };
       });
+  }
+  function api(action, payload, ms) {
+    var body = Object.assign({ action: action }, payload || {});
+    if (window.DEMO_BACKEND) {
+      return new Promise(function (res) { setTimeout(function () { res(window.DEMO_BACKEND.handle(JSON.parse(JSON.stringify(body)))); }, 120); });
+    }
+    if (!CFG.api) return Promise.resolve({ ok: false, code: 'no_api', message: '서버 주소가 설정되지 않았습니다.' });
+    var wait = ms || API_TIMEOUT[action] || 45000;
+    if (!HEDGE[action]) return post1(body, wait);
+    return new Promise(function (resolve) {
+      var done = false, pending = 0, fired = 0, MAX = HEDGE_AFTER.length + 1, firstBad = null, timers = [];
+      function finish(r) { done = true; timers.forEach(clearTimeout); resolve(r); }
+      function fire() {
+        if (done || fired >= MAX) return;
+        fired++; pending++;
+        post1(body, wait).then(function (r) {
+          pending--;
+          if (done) return;
+          var transport = !r || r.code === 'timeout' || r.code === 'network';
+          if (!transport) { finish(r); return; }
+          if (!firstBad || !transport) firstBad = r;
+          if (pending === 0) { if (transport && fired < MAX) fire(); else finish(firstBad); }
+        });
+      }
+      fire();
+      HEDGE_AFTER.forEach(function (t) { timers.push(setTimeout(fire, t)); });
+    });
   }
   function beacon(action, payload) {
     var body = JSON.stringify(Object.assign({ action: action }, payload || {}));

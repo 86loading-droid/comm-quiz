@@ -86,7 +86,7 @@
         });
       }
       // 서버가 새 판인데 이 화면이 예전 판(며칠 전 열어 둔 탭 등)이면 한 번 새로 불러온다
-      if (r.ok && r.appVersion && r.appVersion !== window.APP_VERSION && ssGet('quiz_reload') !== r.appVersion) { ssSet('quiz_reload', r.appVersion); location.reload(); return; }
+      if (r.ok && r.appVersion && r.appVersion !== (window.APP_SERVER || window.APP_VERSION) && ssGet('quiz_reload') !== r.appVersion) { ssSet('quiz_reload', r.appVersion); location.reload(); return; }
       list.innerHTML = '';
       list.appendChild(h('h2', { text: '응시할 수 있는 시험' }));
       if (!r.ok) { list.appendChild(errBox(r)); return; }

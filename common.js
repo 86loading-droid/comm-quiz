@@ -1,7 +1,7 @@
 /* 공통: 서버 호출, 화면 도구, 범위 표시 */
 (function () {
   var CFG = window.QUIZ_CONFIG || {};
-  var APP_VERSION = '2.3.3';
+  var APP_VERSION = '2.3.4';
   window.APP_SERVER = '2.3.0';   // 서버(Apps Script) 판. 화면만 고친 판은 서버 판과 달라도 새로고침하지 않는다
   window.APP_VERSION = APP_VERSION;
 

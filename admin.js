@@ -105,6 +105,47 @@
     function fillE() { eNode.innerHTML = ''; nodeOptions(eCh.value, '장 끝까지').forEach(function (o) { eNode.appendChild(o); }); }
     sCh.value = st.sCh; fillS(); sNode.value = st.sNode; eCh.value = st.eCh; fillE(); eNode.value = st.eNode;
     var label = h('div', { class: 'range-label', 'aria-live': 'polite' });
+    // 2.3.4: 지난 시험 범위를 보여 주고, 「지난 범위 다음부터」로 시작 위치를 바로 잡는다
+    var lastBox = h('div', { class: 'last-range' }, [h('p', { class: 'small muted', text: '지난 시험 범위를 불러오는 중…' })]);
+    function nextStartAfter(endId) {
+      var ids = Q.rangeIds(null, endId), last = ids[ids.length - 1], all = Q.OUT, i;
+      for (i = 0; i < all.length; i++) if (all[i].id === last) break;
+      return all[i + 1] || null;
+    }
+    function useNext(endId) {
+      var n = nextStartAfter(endId);
+      if (!n) { Q.toast('지난 시험이 마지막 장 끝까지였습니다.', 3000); return; }
+      sCh.value = n.ch || n.id; fillS(); sNode.value = n.level === 0 ? n.id : n.id;
+      var si = Q.rangeIds(null, sNode.value).length, ei = Q.rangeIds(null, eNode.value).length;
+      if (ei < si) { eCh.value = sCh.value; fillE(); eNode.value = eCh.value; }
+      refresh(); Q.toast('시작 위치를 지난 범위 다음(' + Q.nodeText(n) + ')으로 맞췄습니다.', 3500);
+    }
+    call('listSessions').then(function (r) {
+      lastBox.innerHTML = '';
+      var list = (r.sessions || []).filter(function (x) { return x.status !== 'draft' && x.rangeLabel; })
+        .sort(function (a, b) { return (b.openedAt || b.createdAt || 0) - (a.openedAt || a.createdAt || 0); });
+      if (!list.length) { lastBox.appendChild(h('p', { class: 'small muted', text: '아직 치른 시험이 없습니다.' })); return; }
+      var tb = h('tbody');
+      list.slice(0, 4).forEach(function (x, i) {
+        var d = new Date(x.openedAt || x.createdAt);
+        tb.appendChild(h('tr', {}, [
+          h('td', { class: 'small', text: (d.getMonth() + 1) + '/' + d.getDate() }),
+          h('td', { html: '<b>' + Q.esc(x.title) + '</b>' + (i === 0 ? ' <span class="chip acc">가장 최근</span>' : '') + (/다시 풀기|재시험/.test(x.title) ? ' <span class="chip">다시 풀기</span>' : '') + '<div class="small">' + Q.esc(x.rangeLabel) + '</div>' })
+        ]));
+      });
+      var latest = list.filter(function (x) { return !/다시 풀기|재시험/.test(x.title); })[0] || list[0];
+      var btn = h('button', { class: 'btn sm', type: 'button', text: '「' + latest.title + '」 범위 다음부터 시작', onclick: function () {
+        btn.disabled = true;
+        call('sessionDetail', { id: latest.id }).then(function (d) {
+          btn.disabled = false;
+          var rg = d.ok && d.session && d.session.range;
+          if (!rg || !rg.end) { Q.toast('이 시험은 범위 정보가 없어 자동으로 맞출 수 없습니다. 위 표를 보고 직접 골라 주세요.', 4000); return; }
+          useNext(rg.end);
+        }).catch(function () { btn.disabled = false; });
+      } });
+      lastBox.appendChild(h('div', { class: 'table-wrap' }, [h('table', {}, [h('thead', {}, [h('tr', {}, ['날짜', '지난 시험과 범위'].map(function (t) { return h('th', { text: t }); }))]), tb])]));
+      lastBox.appendChild(h('p', { style: 'margin-top:8px' }, [btn]));
+    }).catch(function () { lastBox.innerHTML = ''; lastBox.appendChild(h('p', { class: 'small muted', text: '지난 시험 범위를 불러오지 못했습니다.' })); });
     var avail = h('p', { class: 'small muted' });
     var trendBox = h('div', { class: 'trend-box' });
     function drawTrend(id) {
@@ -176,7 +217,8 @@
     });
     body.appendChild(h('div', { class: 'card' }, [
       h('p', { class: 'kicker', text: '1단계' }), h('h2', { text: '시험 범위 정하기' }),
-      h('p', { class: 'small muted', text: '대제목(장) → 소제목·내용(절·항·목) 순서로 시작과 끝을 고르세요. 끝으로 고른 항목은 그 아래 내용까지 모두 들어갑니다.' }),
+      h('p', { class: 'small', style: 'margin:8px 0 6px', html: '<b>지난 시험 범위</b>' }), lastBox,
+      h('p', { class: 'small muted', style: 'margin-top:12px', text: '대제목(장) → 소제목·내용(절·항·목) 순서로 시작과 끝을 고르세요. 끝으로 고른 항목은 그 아래 내용까지 모두 들어갑니다.' }),
       h('div', { class: 'range-box', style: 'margin-top:12px' }, [
         h('div', { class: 'range-side' }, [h('b', { text: '시작' }), h('label', { class: 'field' }, [h('span', { text: '대제목(장)' }), sCh]), h('label', { class: 'field' }, [h('span', { text: '소제목·내용' }), sNode])]),
         h('div', { class: 'range-side' }, [h('b', { text: '끝' }), h('label', { class: 'field' }, [h('span', { text: '대제목(장)' }), eCh]), h('label', { class: 'field' }, [h('span', { text: '소제목·내용' }), eNode])])
@@ -465,7 +507,8 @@
           tb.appendChild(h('tr', {}, [
             h('td', {}, [h('b', { text: s.title }), h('div', { class: 'tiny muted', text: s.rangeLabel })]),
             h('td', {}, [stChip]),
-            h('td', { text: s.n + '문항' + (s.timeLimit ? ' · ' + s.timeLimit + '분' + (s.status === 'open' && s.endsAt ? ' (마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ')' : '') : '') }),
+            h('td', {}, [h('span', { text: s.n + '문항' + (s.timeLimit ? ' · ' + s.timeLimit + '분' + (s.status === 'open' && s.endsAt ? ' (마감 ' + Q.fmtTime(s.endsAt).slice(0, 5) + ')' : '') : '') }),
+              s.status === 'open' && s.timeLimit && s.endsAt ? h('div', {}, [h('span', { class: 'chip acc', 'data-ends': String(s.endsAt), 'data-pre': '남은 시간 ', text: '남은 시간 ' + leftText(s.endsAt) })]) : null]),
             h('td', { html: '제출 ' + s.nDone + ' · 응시 중 ' + s.nInProgress + (s.nTerminated ? ' · <span class="chip bad">이탈 종료 ' + s.nTerminated + '</span>' : '') + (s.nPending ? ' · <span class="chip warn">서술형 채점 ' + s.nPending + '</span>' : '') }),
             h('td', { text: s.avg == null ? '-' : String(s.avg) }),
             h('td', {}, [h('button', { class: 'btn sm', text: '열어 보기', onclick: function () { openSid = s.id; loadDetail(); } })])
@@ -481,6 +524,22 @@
     loadList(); if (openSid) loadDetail();
     pollT = setInterval(function () { if (document.visibilityState === 'visible' && openSid && !detail.querySelector('.editing')) loadDetail(); }, 15000);
   }
+  // 2.3.4: 남은 시간 표시(data-ends 요소를 1초마다 고침). 서버 시각과의 차이(SKEW)를 반영한다.
+  var SKEW = 0;
+  function leftText(ends) {
+    var ms = ends - (Date.now() + SKEW);
+    if (ms <= 0) return '시간 종료';
+    var t = Math.ceil(ms / 1000), hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
+    return (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0');
+  }
+  function tickLeft() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ends]'), function (el) {
+      var ends = Number(el.getAttribute('data-ends')), txt = leftText(ends), ms = ends - (Date.now() + SKEW);
+      el.textContent = (el.getAttribute('data-pre') || '') + txt;
+      el.classList.toggle('warn', ms > 0 && ms <= 180000); el.classList.toggle('bad', ms <= 0);
+    });
+  }
+  setInterval(tickLeft, 1000);
   function scoreOf(a) { return a.score == null ? '-' : a.score; }
   function renderDetail(box, r, reload, reloadList) {
     var s = r.session, at = r.attempts.sort(function (a, b) { return a.no < b.no ? -1 : 1; });
@@ -488,6 +547,11 @@
     var card = h('div', { class: 'card' });
     card.appendChild(h('div', { class: 'row between' }, [
       h('div', {}, [h('p', { class: 'kicker', text: s.status === 'open' ? '응시 중 · 15초마다 새로 고침' : s.status === 'draft' ? '임시 저장' : '마감' }), h('h2', { text: s.title }), h('p', { class: 'small muted', text: s.rangeLabel }), (function () {
+        if (r.serverNow) SKEW = r.serverNow - Date.now();
+        if (s.status !== 'open' || !s.timeLimit || !s.openedAt) return null;
+        var ends = s.openedAt + s.timeLimit * 60000;
+        return h('p', { class: 'left-big', 'aria-live': 'off' }, [h('span', { class: 'small', text: '남은 시간 ' }), h('b', { class: 'left-num', 'data-ends': String(ends), text: leftText(ends) }), h('span', { class: 'small muted', text: '  · 마감 ' + Q.fmtTime(ends).slice(0, 5) + ' (연 때 ' + Q.fmtTime(s.openedAt).slice(0, 5) + ' + ' + s.timeLimit + '분)' })]);
+      })(), (function () {
         var ru = s.retakeUntil || {}, ks = Object.keys(ru).filter(function (k) { return ru[k] > Date.now() - 3600000; });
         return ks.length ? h('p', { class: 'small', text: '재응시 허용: ' + ks.map(function (k) { var d = new Date(ru[k]); return k + ' 마감 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + Q.fmtTime(ru[k]).slice(0, 5) + (ru[k] < Date.now() ? '(지남)' : ''); }).join(', ') }) : null;
       })()]),
